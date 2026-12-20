@@ -1,0 +1,40 @@
+# ─────────────────────────────────────────────────────────────
+# ☕ กันระบบหลับ — ปลุก Supabase อัตโนมัติทุก 2 วัน
+# Supabase ฟรีจะหยุดโปรเจกต์ถ้าไม่มีคนใช้ 7 วัน ไฟล์นี้ให้ GitHub
+# ส่งคำขอเล็กๆ ไปที่ระบบสอบเป็นระยะ ระบบจะได้ตื่นอยู่เสมอ
+# วางไฟล์นี้ไว้ที่:  .github/workflows/supabase-keepalive.yml  (ใน repo finalterm)
+# ─────────────────────────────────────────────────────────────
+name: Supabase keep-alive
+
+on:
+  schedule:
+    - cron: '17 1 */2 * *'     # ทุก 2 วัน เวลา 08:17 น. (เวลาไทย)
+  workflow_dispatch:            # กดรันเองได้จากแท็บ Actions
+
+permissions:
+  actions: write                # ใช้ต่ออายุ workflow ไม่ให้ GitHub ปิดเองหลัง 60 วัน
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: ปลุก Supabase
+        env:
+          SUPABASE_URL: https://tgekgslgfufrxixckspy.supabase.co
+          SUPABASE_KEY: sb_publishable_q3nZkq7SmuqiyxXONRlPAw_SNlgezta   # คีย์สาธารณะตัวเดียวกับในหน้าเว็บ
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o res.json -w '%{http_code}' -X POST "$SUPABASE_URL/rest/v1/rpc/api" \
+              -H "apikey: $SUPABASE_KEY" -H "Content-Type: application/json" \
+              -d '{"action":"getSettings","p":{}}')
+            echo "HTTP $code"; head -c 200 res.json; echo
+            if [ "$code" = "200" ]; then exit 0; fi
+            sleep 20
+          done
+          echo "::error::ปลุก Supabase ไม่สำเร็จ — โปรเจกต์อาจถูกหยุดไปแล้ว ให้เข้า supabase.com แล้วกด Restore"
+          exit 1
+
+      - name: ต่ออายุ workflow (GitHub ปิด workflow ตั้งเวลาเองถ้า repo ไม่มีความเคลื่อนไหว 60 วัน)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/supabase-keepalive.yml/enable" || true
